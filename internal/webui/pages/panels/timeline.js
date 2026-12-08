@@ -88,9 +88,11 @@ function trackRow(svg, track, index, point) {
     bindPoint(group, hop.id, "交接 " + hop.id, () => {
       svg.querySelector("[data-selected]")?.removeAttribute("data-selected");
       group.setAttribute("data-selected", "true");
+      const source = hop.parent_id ??
+        (hop.parent_ids?.length ? "暂记候选 " + hop.parent_ids.join("、") : "原讲");
       card("交接 " + hop.id, [
         ["原讲段", hop.segment_id], ["译台", hop.booth], ["语向", hop.from + " → " + hop.to],
-        ["开始接听", at(hop.heard_ms)], ["译出", at(hop.voiced_ms)], ["听源", hop.parent_id ?? "原讲"],
+        ["开始接听", at(hop.heard_ms)], ["译出", at(hop.voiced_ms)], ["听源", source],
       ]);
     });
     svg.append(group);

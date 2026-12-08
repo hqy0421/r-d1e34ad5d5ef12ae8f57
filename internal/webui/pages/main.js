@@ -1,4 +1,4 @@
-import {briefingLink, desk, reviewCSVLink, showList, sourceLink, timeline} from "./data/api.js";
+import {briefingLink, confirmSource, desk, reviewCSVLink, showList, sourceLink, timeline} from "./data/api.js";
 import {byID, checkedInteger, element, options, useButton} from "./data/elements.js";
 import {timeLabel} from "./data/reading.js";
 import {connectCompare} from "./panels/compare.js";
@@ -7,7 +7,7 @@ import {connectJournal} from "./panels/journal.js";
 import {fillFilters, paintOrigins, paintResults, paintTotals} from "./panels/review.js";
 import {paintTimeline} from "./panels/timeline.js";
 
-let current = {show: "", scope: {}, report: null};
+let current = {show: "", scope: {}, report: null, confirmations: null};
 let panel = "review-panel";
 let reloadSequence = 0;
 let trackSequence = 0;
@@ -43,11 +43,29 @@ function setPanel(name) {
 
 function updateResults() {
   const filter = filterValues();
-  paintResults(current.report, filter, leap, openNote);
+  paintResults(current.report, filter, leap, openNote, confirm);
   const selected = {segment: current.scope.segment, at_ms: current.report.as_of_ms};
   byID("evidence-link").href = sourceLink(current.show, selected);
   byID("briefing-link").href = briefingLink(current.show, selected, filter);
   byID("desk-csv").href = reviewCSVLink(current.show, selected, filter);
+}
+
+async function confirm(handoffID, parentID, control) {
+  await useButton(control, async () => {
+    try {
+      await confirmSource(current.show, {
+        version: current.confirmations?.version ?? 0,
+        handoff_id: handoffID,
+        parent_id: parentID,
+      });
+    } catch (error) {
+      if (error.status !== 409) throw error;
+      await load(current.show, current.scope);
+      throw new Error("确认记录已在别处更新，页面已刷新，请核对后重试。");
+    }
+    await load(current.show, current.scope);
+    status("听源确认已保存。");
+  }, status);
 }
 
 async function refreshTimeline() {
@@ -88,7 +106,7 @@ async function load(show, scope) {
   try {
     const answer = await desk(show, scope);
     if (attempt !== reloadSequence) return;
-    current = {show, scope, report: answer.replay};
+    current = {show, scope, report: answer.replay, confirmations: answer.confirmations};
     selection.value = show;
     paint(answer);
     status("");

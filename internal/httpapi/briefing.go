@@ -26,7 +26,7 @@ func parseBriefing(query url.Values) (analysis.ItemFilter, error) {
 		query.Del(key)
 	}
 	switch filters.Status {
-	case "", replay.Covered, replay.Broken, replay.Late, replay.Missing:
+	case "", replay.Covered, replay.Broken, replay.Late, replay.Missing, replay.Unconfirmed:
 		return filters, nil
 	default:
 		return filters, errors.New("unrecognized delivery status")
@@ -72,7 +72,12 @@ func (d workbench) briefing(w http.ResponseWriter, req *http.Request) {
 		noteError(w, err)
 		return
 	}
-	selected := analysis.Select(replay.Run(snap.Show, scope), filter)
+	confirmations, err := d.confirms.Load(snap.Show.ID)
+	if err != nil {
+		confirmError(w, err)
+		return
+	}
+	selected := analysis.Select(replay.Run(snap.Show, scope, confirmations.Parents()), filter)
 	view := webui.Briefing{
 		Report: selected,
 		SHA256: snap.SHA256,

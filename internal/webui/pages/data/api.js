@@ -71,6 +71,10 @@ export function setNote(show, id, payload) {
   return request(urlFor(show, "notes/" + encodeURIComponent(id)), json("PATCH", payload));
 }
 
+export function confirmSource(show, payload) {
+  return request(urlFor(show, "confirmations"), json("POST", payload));
+}
+
 export function inspectFile(raw) {
   return request(urlFor(null, "preview"), {
     method: "POST",

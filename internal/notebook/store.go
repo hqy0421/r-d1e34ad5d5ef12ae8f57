@@ -11,6 +11,7 @@ import (
 
 	"languagerelay/internal/archive"
 	"languagerelay/internal/ingest"
+	"languagerelay/internal/replay"
 )
 
 type Store struct {
@@ -57,8 +58,8 @@ func (s *Store) Load(show string) (Record, error) {
 	return s.read(show)
 }
 
-func (s *Store) Add(snapshot archive.Snapshot, input Add) (Record, error) {
-	note, err := NewNote(snapshot, input, time.Now())
+func (s *Store) Add(snapshot archive.Snapshot, input Add, confirmed replay.Confirmations) (Record, error) {
+	note, err := NewNote(snapshot, input, confirmed, time.Now())
 	if err != nil {
 		return Record{}, err
 	}

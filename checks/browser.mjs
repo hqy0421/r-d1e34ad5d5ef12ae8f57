@@ -104,7 +104,7 @@ try {
   await until(() => run(() => !document.getElementById("publish").disabled), "source inspected");
   if ((await (await fetch(origin + "/shows")).json()).shows.length) throw new Error("Preview mutated archive.");
   await run(() => document.getElementById("publish").click());
-  await until(() => run(() => document.querySelectorAll("#results article").length === 6), "published results");
+  await until(() => run(() => document.querySelectorAll("#results article").length === 7), "published results");
   await run(() => {
     document.getElementById("segment").value = "intro";
     document.getElementById("moment").value = "1800";
@@ -153,10 +153,25 @@ try {
   await until(() => run(() => !document.getElementById("review-panel").hidden &&
     document.getElementById("moment").value === "1800"), "restored captured replay");
   await page.send("Page.reload");
-  await until(() => run(() => document.querySelectorAll("#results article").length === 6), "archive persisted after reload");
+  await until(() => run(() => document.querySelectorAll("#results article").length === 7), "archive persisted after reload");
   await run(() => document.querySelector('[data-panel="journal-panel"]').click());
   await until(() => run(() => document.querySelector(".journal-entry .status")?.textContent === "已复核"), "reopened saved note");
-  console.log("LanguageRelay browser PASS: preflight, publication, native cutoffs, synced exports, timeline, comparison and follow-up reopen.");
+  await run(() => {
+    document.getElementById("segment").value = "remarks";
+    document.getElementById("latest").click();
+  });
+  await until(() => run(() => document.querySelector('[data-demand="remarks-es"] .status')?.textContent === "待确认"),
+    "tentative delivery waits for confirmation");
+  await run(() => {
+    document.querySelector('[data-demand="remarks-es"] details').open = true;
+    const rows = [...document.querySelectorAll('[data-demand="remarks-es"] .source')];
+    const row = rows.find(item => item.querySelector("strong").textContent === "remarks-pivot-fr");
+    row.querySelector("button").click();
+  });
+  await until(() => run(() => document.querySelector('[data-demand="remarks-es"] .status')?.textContent === "按时" &&
+    document.querySelector('[data-demand="remarks-es"] .source .status')?.textContent === "已确认"),
+    "confirmed source counts as delivered");
+  console.log("LanguageRelay browser PASS: preflight, publication, native cutoffs, synced exports, timeline, comparison, follow-up reopen and source confirmation.");
 } catch (error) {
   if (page) console.error(await page.evaluate(() => document.body.innerText));
   throw error;

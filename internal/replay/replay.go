@@ -8,11 +8,16 @@ import (
 )
 
 const (
-	Missing = "missing"
-	Broken  = "broken"
-	Late    = "late"
-	Covered = "covered"
+	Missing     = "missing"
+	Broken      = "broken"
+	Late        = "late"
+	Covered     = "covered"
+	Unconfirmed = "unconfirmed"
 )
+
+// Confirmations maps a handoff ID to the recorded source candidate that
+// staff confirmed. A nil map means no confirmations are applied.
+type Confirmations map[string]string
 
 type Scope struct {
 	SegmentID string
@@ -46,8 +51,17 @@ type Step struct {
 }
 
 type Candidate struct {
-	ID        string `json:"id"`
-	VoicedMS  int64  `json:"voiced_ms"`
+	ID        string   `json:"id"`
+	VoicedMS  int64    `json:"voiced_ms"`
+	ElapsedMS *int64   `json:"elapsed_ms,omitempty"`
+	Fault     *Fault   `json:"fault,omitempty"`
+	Sources   []Source `json:"sources,omitempty"`
+	Confirmed string   `json:"confirmed,omitempty"`
+}
+
+// Source is the verdict for one tentatively recorded upstream candidate.
+type Source struct {
+	ParentID  string `json:"parent_id"`
 	ElapsedMS *int64 `json:"elapsed_ms,omitempty"`
 	Fault     *Fault `json:"fault,omitempty"`
 }
@@ -70,19 +84,20 @@ type directionKey struct {
 }
 
 type eventIndex struct {
-	hops    map[string]model.Handoff
-	outputs map[deliveryKey][]model.Handoff
-	windows map[directionKey][]model.Window
-	dirs    map[string]bool
-	asOfMS  int64
+	hops      map[string]model.Handoff
+	outputs   map[deliveryKey][]model.Handoff
+	windows   map[directionKey][]model.Window
+	dirs      map[string]bool
+	confirmed Confirmations
+	asOfMS    int64
 }
 
-func Run(show model.Show, scope Scope) Report {
+func Run(show model.Show, scope Scope, confirmed Confirmations) Report {
 	report := Report{
 		ShowID: show.ID, SegmentID: scope.SegmentID, AsOfMS: cutoff(show, scope),
 		Results: make([]Result, 0),
 	}
-	idx := buildIndex(show, report.AsOfMS)
+	idx := buildIndex(show, report.AsOfMS, confirmed)
 	segments := make(map[string]model.Segment, len(show.Segments))
 	for _, segment := range show.Segments {
 		segments[segment.ID] = segment
@@ -115,12 +130,13 @@ func cutoff(show model.Show, scope Scope) int64 {
 	return latest
 }
 
-func buildIndex(show model.Show, asOfMS int64) eventIndex {
+func buildIndex(show model.Show, asOfMS int64, confirmed Confirmations) eventIndex {
 	idx := eventIndex{
-		hops:    make(map[string]model.Handoff),
-		outputs: make(map[deliveryKey][]model.Handoff),
-		windows: make(map[directionKey][]model.Window),
-		dirs:    make(map[string]bool), asOfMS: asOfMS,
+		hops:      make(map[string]model.Handoff),
+		outputs:   make(map[deliveryKey][]model.Handoff),
+		windows:   make(map[directionKey][]model.Window),
+		dirs:      make(map[string]bool),
+		confirmed: confirmed, asOfMS: asOfMS,
 	}
 	for _, hop := range show.Handoffs {
 		idx.hops[hop.ID] = hop
@@ -144,14 +160,32 @@ func buildIndex(show model.Show, asOfMS int64) eventIndex {
 
 func (idx eventIndex) resolve(origin model.Segment, demand model.Demand) Result {
 	out := Result{Origin: origin, Demand: demand, Status: Missing, Candidates: make([]Candidate, 0)}
+	pending, faulted := false, false
 	for _, hop := range idx.outputs[deliveryKey{origin.ID, demand.Target}] {
 		candidate := Candidate{ID: hop.ID, VoicedMS: hop.VoicedMS}
-		chain, problem := idx.trace(origin, hop)
+		var chain []Step
+		var problem *Fault
+		if len(hop.ParentIDs) != 0 {
+			chain, problem = idx.reviewSources(origin, hop, &candidate)
+			if candidate.Confirmed == "" {
+				switch {
+				case workable(candidate.Sources):
+					// At least one recorded source verifies, but delivery
+					// waits for staff to confirm a recorded candidate.
+					pending = true
+				default:
+					// Every recorded source carries its own fault.
+					faulted = true
+				}
+				out.Candidates = append(out.Candidates, candidate)
+				continue
+			}
+		} else {
+			chain, problem = idx.trace(origin, hop, hop.ParentID)
+		}
 		if problem != nil {
 			candidate.Fault = problem
-			if out.Status == Missing {
-				out.Status = Broken
-			}
+			faulted = true
 		} else {
 			elapsed := hop.VoicedMS - origin.AtMS
 			candidate.ElapsedMS = &elapsed
@@ -165,24 +199,67 @@ func (idx eventIndex) resolve(origin model.Segment, demand model.Demand) Result 
 		}
 		out.Candidates = append(out.Candidates, candidate)
 	}
+	if out.SelectedID == "" {
+		switch {
+		case pending:
+			out.Status = Unconfirmed
+		case faulted:
+			out.Status = Broken
+		}
+	}
 	return out
 }
 
-func (idx eventIndex) trace(origin model.Segment, last model.Handoff) ([]Step, *Fault) {
+func workable(sources []Source) bool {
+	for _, source := range sources {
+		if source.Fault == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// reviewSources replays every recorded upstream candidate of a multi-source
+// handoff and fills candidate.Sources. When staff confirmed one of the
+// recorded candidates it returns that chain's trace for selection.
+func (idx eventIndex) reviewSources(origin model.Segment, hop model.Handoff, candidate *Candidate) ([]Step, *Fault) {
+	chains := make(map[string][]Step, len(hop.ParentIDs))
+	problems := make(map[string]*Fault, len(hop.ParentIDs))
+	for _, parent := range hop.ParentIDs {
+		chain, problem := idx.trace(origin, hop, parent)
+		source := Source{ParentID: parent}
+		if problem != nil {
+			source.Fault = problem
+		} else {
+			elapsed := hop.VoicedMS - origin.AtMS
+			source.ElapsedMS = &elapsed
+		}
+		chains[parent], problems[parent] = chain, problem
+		candidate.Sources = append(candidate.Sources, source)
+	}
+	confirmed := idx.confirmed[hop.ID]
+	if !slices.Contains(hop.ParentIDs, confirmed) {
+		return nil, nil
+	}
+	candidate.Confirmed = confirmed
+	return chains[confirmed], problems[confirmed]
+}
+
+func (idx eventIndex) trace(origin model.Segment, last model.Handoff, parentID string) ([]Step, *Fault) {
 	hops := []model.Handoff{last}
-	if last.ParentID != "" {
-		parent, exists := idx.hops[last.ParentID]
+	if parentID != "" {
+		parent, exists := idx.hops[parentID]
 		switch {
 		case !exists || parent.VoicedMS > idx.asOfMS:
-			return nil, fault("upstream_unobserved", last.ID, last.ParentID)
+			return nil, fault("upstream_unobserved", last.ID, parentID)
 		case parent.SegmentID != origin.ID:
 			return nil, fault("different_original", last.ID, parent.ID)
 		case parent.ID == last.ID || parent.ParentID == last.ID || parent.ParentID == parent.ID:
 			return nil, fault("cyclic_reference", last.ID, parent.ID)
 		case parent.To != last.From:
 			return nil, fault("upstream_language_mismatch", last.ID, parent.ID)
-		case parent.ParentID != "":
-			return nil, fault("beyond_two_hops", parent.ID, parent.ParentID)
+		case parent.ParentID != "" || len(parent.ParentIDs) != 0:
+			return nil, fault("beyond_two_hops", parent.ID, upstreamOf(parent))
 		}
 		hops = []model.Handoff{parent, last}
 	}
@@ -191,9 +268,13 @@ func (idx eventIndex) trace(origin model.Segment, last model.Handoff) ([]Step, *
 	}
 	ready := origin.AtMS
 	chain := make([]Step, 0, len(hops))
-	for _, hop := range hops {
+	for i, hop := range hops {
+		upstream := ""
+		if i != 0 {
+			upstream = parentID
+		}
 		if hop.HeardMS < ready {
-			return nil, fault("heard_before_ready", hop.ID, hop.ParentID)
+			return nil, fault("heard_before_ready", hop.ID, upstream)
 		}
 		if hop.VoicedMS < hop.HeardMS {
 			return nil, fault("voiced_before_heard", hop.ID, "")
@@ -224,6 +305,16 @@ func (idx eventIndex) trace(origin model.Segment, last model.Handoff) ([]Step, *
 		ready = hop.VoicedMS
 	}
 	return chain, nil
+}
+
+func upstreamOf(hop model.Handoff) string {
+	if hop.ParentID != "" {
+		return hop.ParentID
+	}
+	if len(hop.ParentIDs) != 0 {
+		return hop.ParentIDs[0]
+	}
+	return ""
 }
 
 func fault(code, at, related string) *Fault {

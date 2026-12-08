@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"languagerelay/internal/archive"
+	"languagerelay/internal/confirm"
 	"languagerelay/internal/httpapi"
 	"languagerelay/internal/notebook"
 )
@@ -34,8 +35,14 @@ func main() {
 		os.Exit(1)
 	}
 
+	confirmations, err := confirm.Open(filepath.Join(*dir, "confirmations"))
+	if err != nil {
+		slog.Error("open confirmation archive", "error", err)
+		os.Exit(1)
+	}
+
 	server := &http.Server{
-		Addr: *addr, Handler: httpapi.WithWorkbench(store, notebook), ReadHeaderTimeout: 5 * time.Second,
+		Addr: *addr, Handler: httpapi.WithWorkbench(store, notebook, confirmations), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

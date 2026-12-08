@@ -36,13 +36,17 @@ type Window struct {
 }
 
 // An empty ParentID means the interpreter listened to the original segment.
+// ParentIDs tentatively records several upstream candidates instead of
+// committing to one; such a handoff counts as delivered only after staff
+// confirm one of the recorded candidates.
 type Handoff struct {
-	ID        string `json:"id"`
-	SegmentID string `json:"segment_id"`
-	ParentID  string `json:"parent_id,omitempty"`
-	Booth     string `json:"booth"`
-	From      string `json:"from"`
-	To        string `json:"to"`
-	HeardMS   int64  `json:"heard_ms"`
-	VoicedMS  int64  `json:"voiced_ms"`
+	ID        string   `json:"id"`
+	SegmentID string   `json:"segment_id"`
+	ParentID  string   `json:"parent_id,omitempty"`
+	ParentIDs []string `json:"parent_ids,omitempty"`
+	Booth     string   `json:"booth"`
+	From      string   `json:"from"`
+	To        string   `json:"to"`
+	HeardMS   int64    `json:"heard_ms"`
+	VoicedMS  int64    `json:"voiced_ms"`
 }

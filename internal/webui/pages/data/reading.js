@@ -3,6 +3,7 @@ export const statusText = {
   late: "超时",
   broken: "断开",
   missing: "未观察",
+  unconfirmed: "待确认",
 };
 
 const faultText = {
@@ -33,8 +34,12 @@ export function matchesResult(row, filter) {
   if (!filter.search) return true;
   const terms = [row.origin.id, row.origin.speaker, row.demand.id, row.selected_id ?? ""];
   for (const item of row.candidates) {
-    terms.push(item.id);
+    terms.push(item.id, item.confirmed ?? "");
     if (item.fault) terms.push(item.fault.code);
+    for (const source of item.sources ?? []) {
+      terms.push(source.parent_id);
+      if (source.fault) terms.push(source.fault.code);
+    }
   }
   return terms.some(term => term.toLowerCase().includes(filter.search.toLowerCase()));
 }
@@ -43,7 +48,10 @@ function resultSignature(row) {
   return JSON.stringify({
     status: row.status,
     selected: row.selected_id ?? "",
-    candidateIDs: row.candidates.map(item => [item.id, item.fault?.code, item.fault?.at_hop, item.fault?.related_id]),
+    candidateIDs: row.candidates.map(item => [
+      item.id, item.fault?.code, item.fault?.at_hop, item.fault?.related_id,
+      item.confirmed ?? "", item.sources?.map(source => [source.parent_id, source.fault?.code]),
+    ]),
   });
 }
 

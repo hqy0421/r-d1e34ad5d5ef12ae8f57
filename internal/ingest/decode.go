@@ -11,6 +11,7 @@ import (
 
 const maxRows = 2000
 const maxDemandsPerTarget = 16
+const maxSourceCandidates = 4
 
 var (
 	key      = regexp.MustCompile("^[A-Za-z][A-Za-z0-9_-]{0,47}$")
@@ -93,7 +94,7 @@ func validate(show model.Show) error {
 		_, ok := segments[handoff.SegmentID]
 		if !ValidKey(handoff.ID) || !ValidKey(handoff.Booth) || !ok ||
 			(handoff.ParentID != "" && !ValidKey(handoff.ParentID)) || !direction(handoff.From, handoff.To) ||
-			!instant(handoff.HeardMS) || !instant(handoff.VoicedMS) {
+			!instant(handoff.HeardMS) || !instant(handoff.VoicedMS) || !sources(handoff) {
 			return fmt.Errorf("invalid handoff %q", handoff.ID)
 		}
 		if ids[handoff.ID] {
@@ -102,6 +103,25 @@ func validate(show model.Show) error {
 		ids[handoff.ID] = true
 	}
 	return nil
+}
+
+// sources checks the tentatively recorded upstream candidates: they replace
+// parent_id, come in pairs or more, and name each candidate at most once.
+func sources(handoff model.Handoff) bool {
+	if len(handoff.ParentIDs) == 0 {
+		return true
+	}
+	if handoff.ParentID != "" || len(handoff.ParentIDs) < 2 || len(handoff.ParentIDs) > maxSourceCandidates {
+		return false
+	}
+	seen := make(map[string]bool, len(handoff.ParentIDs))
+	for _, parent := range handoff.ParentIDs {
+		if !ValidKey(parent) || seen[parent] {
+			return false
+		}
+		seen[parent] = true
+	}
+	return true
 }
 
 func direction(from, to string) bool {

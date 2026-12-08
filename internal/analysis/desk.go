@@ -4,20 +4,24 @@ import (
 	"strings"
 
 	"languagerelay/internal/archive"
+	"languagerelay/internal/confirm"
 	"languagerelay/internal/replay"
 )
 
 type DeskReport struct {
-	SnapshotSHA256 string        `json:"snapshot_sha256"`
-	Overview       Overview      `json:"overview"`
-	Replay         replay.Report `json:"replay"`
+	SnapshotSHA256 string         `json:"snapshot_sha256"`
+	Overview       Overview       `json:"overview"`
+	Replay         replay.Report  `json:"replay"`
+	Confirmations  confirm.Record `json:"confirmations"`
 }
 
-func BuildDesk(snap archive.Snapshot, scope replay.Scope) DeskReport {
+func BuildDesk(snap archive.Snapshot, scope replay.Scope, confirmations confirm.Record) DeskReport {
+	parents := confirmations.Parents()
 	return DeskReport{
 		SnapshotSHA256: snap.SHA256,
-		Overview:       Describe(snap.Show, replay.Scope{AtMS: scope.AtMS}),
-		Replay:         replay.Run(snap.Show, scope),
+		Overview:       Describe(snap.Show, replay.Scope{AtMS: scope.AtMS}, parents),
+		Replay:         replay.Run(snap.Show, scope, parents),
+		Confirmations:  confirmations,
 	}
 }
 
@@ -43,8 +47,14 @@ func (f ItemFilter) includes(item replay.Result) bool {
 		return true
 	}
 	for _, candidate := range item.Candidates {
-		if matches(candidate.ID) || (candidate.Fault != nil && matches(candidate.Fault.Code)) {
+		if matches(candidate.ID) || matches(candidate.Confirmed) ||
+			(candidate.Fault != nil && matches(candidate.Fault.Code)) {
 			return true
+		}
+		for _, source := range candidate.Sources {
+			if matches(source.ParentID) || (source.Fault != nil && matches(source.Fault.Code)) {
+				return true
+			}
 		}
 	}
 	return false

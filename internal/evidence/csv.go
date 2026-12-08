@@ -21,7 +21,9 @@ var header = []string{
 }
 
 func WriteCSV(output io.Writer, snap archive.Snapshot, scope replay.Scope) error {
-	rep := replay.Run(snap.Show, scope)
+	// The evidence download is the raw archive view: recorded source
+	// candidates stay visible in candidates_json, unfiltered by confirmations.
+	rep := replay.Run(snap.Show, scope, nil)
 	writer := csv.NewWriter(output)
 	if err := writer.Write(header); err != nil {
 		return err

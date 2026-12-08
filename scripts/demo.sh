@@ -37,4 +37,18 @@ curl -fsS "$base/shows/harbor-forum/evidence?segment=intro&at_ms=1800" >"$trial/
 grep -q '"status":"broken"' "$trial/prior.json"
 grep -q '"selected_id":"intro-relay-de","elapsed_ms":800' "$trial/ready.json"
 grep -q ',intro-de,de,1000,covered,800,intro-relay-de,intro-pivot,' "$trial/evidence.csv"
-cat "$trial/prior.json" "$trial/ready.json" "$trial/evidence.csv"
+
+curl -fsS "$base/workbench/shows/harbor-forum/view?segment=remarks" >"$trial/tentative.json"
+grep -q '"status":"unconfirmed"' "$trial/tentative.json"
+grep -q '"parent_id":"remarks-pivot-fr","elapsed_ms":900' "$trial/tentative.json"
+grep -q '"parent_id":"remarks-late-fr","fault":{"code":"heard_before_ready"' "$trial/tentative.json"
+curl -fsS -X POST -H 'Content-Type: application/json' \
+	--data '{"version":0,"handoff_id":"remarks-relay-es","parent_id":"remarks-pivot-fr"}' \
+	"$base/workbench/shows/harbor-forum/confirmations" >"$trial/confirmation.json"
+grep -q '"version":1' "$trial/confirmation.json"
+curl -fsS "$base/workbench/shows/harbor-forum/view?segment=remarks" >"$trial/delivered.json"
+grep -q '"status":"covered"' "$trial/delivered.json"
+curl -fsS "$base/shows/harbor-forum/replay?segment=remarks" >"$trial/raw.json"
+grep -q '"status":"unconfirmed"' "$trial/raw.json"
+grep -q 'remarks-late-fr' "$trial/raw.json"
+cat "$trial/prior.json" "$trial/ready.json" "$trial/evidence.csv" "$trial/tentative.json" "$trial/delivered.json"

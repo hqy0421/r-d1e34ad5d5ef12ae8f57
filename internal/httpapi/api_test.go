@@ -47,6 +47,7 @@ func TestForumThroughHTTP(t *testing.T) {
 	want := map[string]string{
 		"intro-de": "covered", "intro-it": "late", "intro-fr": "covered",
 		"question-es": "broken", "closing-de": "broken", "closing-it": "missing",
+		"remarks-es": "unconfirmed",
 	}
 	if !reflect.DeepEqual(statuses, want) {
 		t.Fatalf("statuses=%v", statuses)
@@ -64,6 +65,27 @@ func TestForumThroughHTTP(t *testing.T) {
 	}
 	checkFault(t, full.Results[3], "direction_not_covered")
 	checkFault(t, full.Results[4], "upstream_unobserved")
+
+	// The tentatively recorded sources both enter the raw replay, each with
+	// its own verdict, and the delivery waits for staff confirmation.
+	remarks := full.Results[6]
+	if remarks.Demand.ID != "remarks-es" || len(remarks.Candidates) != 1 {
+		t.Fatalf("unexpected remarks result: %+v", remarks)
+	}
+	tentative := remarks.Candidates[0]
+	if tentative.ID != "remarks-relay-es" || tentative.Fault != nil || tentative.ElapsedMS != nil ||
+		tentative.Confirmed != "" || len(tentative.Sources) != 2 {
+		t.Fatalf("tentative candidate mishandled: %+v", tentative)
+	}
+	if tentative.Sources[0].ParentID != "remarks-pivot-fr" || tentative.Sources[0].Fault != nil ||
+		tentative.Sources[0].ElapsedMS == nil || *tentative.Sources[0].ElapsedMS != 900 {
+		t.Fatalf("workable source missing: %+v", tentative.Sources[0])
+	}
+	if tentative.Sources[1].ParentID != "remarks-late-fr" || tentative.Sources[1].Fault == nil ||
+		tentative.Sources[1].Fault.Code != "heard_before_ready" ||
+		tentative.Sources[1].Fault.RelatedID != "remarks-late-fr" {
+		t.Fatalf("broken source should say why: %+v", tentative.Sources[1])
+	}
 
 	prior := getReport(t, api, "?segment=intro&at_ms=1799")
 	if len(prior.Results) != 3 || prior.Results[0].Status != "broken" || prior.Results[1].Status != "covered" ||
@@ -142,6 +164,58 @@ func checkFault(t *testing.T, result replay.Result, code string) {
 	t.Helper()
 	if len(result.Candidates) != 1 || result.Candidates[0].Fault == nil || result.Candidates[0].Fault.Code != code {
 		t.Fatalf("wrong break for %s: %+v", result.Demand.ID, result.Candidates)
+	}
+}
+
+func TestTentativeSourceValidation(t *testing.T) {
+	api := openAPI(t, t.TempDir())
+	show := func(id, relay string) []byte {
+		return []byte(`{
+			"id":"` + id + `",
+			"segments":[{"id":"a","speaker":"reader","language":"en","at_ms":0}],
+			"demands":[{"id":"d","segment_id":"a","target":"es","budget_ms":100}],
+			"windows":[
+				{"id":"w1","booth":"x","from":"en","to":"fr","start_ms":0,"end_ms":100},
+				{"id":"w2","booth":"y","from":"fr","to":"es","start_ms":0,"end_ms":100}
+			],
+			"handoffs":[
+				{"id":"p1","segment_id":"a","booth":"x","from":"en","to":"fr","heard_ms":10,"voiced_ms":20},
+				{"id":"p2","segment_id":"a","booth":"x","from":"en","to":"fr","heard_ms":10,"voiced_ms":30},
+				` + relay + `
+			]
+		}`)
+	}
+	relay := func(parents string) string {
+		return `{"id":"r","segment_id":"a",` + parents + `,"booth":"y","from":"fr","to":"es","heard_ms":40,"voiced_ms":50}`
+	}
+	for _, parents := range []string{
+		`"parent_id":"p1","parent_ids":["p2","p3"]`, // committed and tentative together
+		`"parent_ids":["p1"]`,                       // a single source is a plain parent_id
+		`"parent_ids":["p1","p1"]`,                  // duplicated candidate
+		`"parent_ids":["p1","p2","p3","p4","p5"]`,   // too many recorded sources
+		`"parent_ids":["p1","?"]`,                   // malformed candidate key
+	} {
+		checkCode(t, request(api, "POST", "/shows", show("tentative", relay(parents))), 400)
+	}
+	checkCode(t, request(api, "POST", "/shows", show("tentative", relay(`"parent_ids":["p1","p2"]`))), 201)
+
+	// A recorded candidate may name a handoff that never voiced: the archive
+	// keeps the record and the replay faults exactly that source.
+	checkCode(t, request(api, "POST", "/shows", show("tentative-gap", relay(`"parent_ids":["p1","ghost"]`))), 201)
+	response := request(api, "GET", "/shows/tentative-gap/replay", nil)
+	checkCode(t, response, 200)
+	var report replay.Report
+	if err := json.NewDecoder(response.Body).Decode(&report); err != nil {
+		t.Fatal(err)
+	}
+	result := report.Results[0]
+	if result.Status != replay.Unconfirmed || len(result.Candidates) != 1 ||
+		len(result.Candidates[0].Sources) != 2 {
+		t.Fatalf("expected unconfirmed demand with two sources: %+v", result)
+	}
+	gap := result.Candidates[0].Sources[1]
+	if gap.ParentID != "ghost" || gap.Fault == nil || gap.Fault.Code != "upstream_unobserved" {
+		t.Fatalf("missing upstream should fault its source: %+v", gap)
 	}
 }
 

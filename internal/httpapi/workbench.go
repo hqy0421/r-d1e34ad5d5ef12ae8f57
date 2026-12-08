@@ -11,6 +11,7 @@ import (
 
 	"languagerelay/internal/analysis"
 	"languagerelay/internal/archive"
+	"languagerelay/internal/confirm"
 	"languagerelay/internal/ingest"
 	"languagerelay/internal/notebook"
 	"languagerelay/internal/webui"
@@ -18,12 +19,13 @@ import (
 
 type workbench struct {
 	API
-	notes *notebook.Store
+	notes    *notebook.Store
+	confirms *confirm.Store
 }
 
-func WithWorkbench(store *archive.Store, notes *notebook.Store) http.Handler {
+func WithWorkbench(store *archive.Store, notes *notebook.Store, confirms *confirm.Store) http.Handler {
 	base := API{store: store}
-	desk := workbench{API: base, notes: notes}
+	desk := workbench{API: base, notes: notes, confirms: confirms}
 	mux := http.NewServeMux()
 	mux.Handle("/", New(store))
 	mux.Handle("GET /{$}", webui.Assets())
@@ -33,6 +35,8 @@ func WithWorkbench(store *archive.Store, notes *notebook.Store) http.Handler {
 	mux.HandleFunc("GET /workbench/shows/{id}/notes", desk.listNotes)
 	mux.HandleFunc("POST /workbench/shows/{id}/notes", desk.addNote)
 	mux.HandleFunc("PATCH /workbench/shows/{id}/notes/{note}", desk.updateNote)
+	mux.HandleFunc("GET /workbench/shows/{id}/confirmations", desk.listConfirmations)
+	mux.HandleFunc("POST /workbench/shows/{id}/confirmations", desk.confirmSource)
 	mux.HandleFunc("GET /workbench/shows/{id}/briefing", desk.briefing)
 	mux.HandleFunc("GET /workbench/shows/{id}/review.csv", desk.reviewCSV)
 	mux.HandleFunc("POST /workbench/preview", desk.preview)
@@ -50,8 +54,13 @@ func (d workbench) view(w http.ResponseWriter, req *http.Request) {
 	if !ok {
 		return
 	}
+	confirmations, err := d.confirms.Load(snap.Show.ID)
+	if err != nil {
+		confirmError(w, err)
+		return
+	}
 	if scope, ok := parseScope(w, req, snap.Show); ok {
-		writeJSON(w, http.StatusOK, analysis.BuildDesk(snap, scope))
+		writeJSON(w, http.StatusOK, analysis.BuildDesk(snap, scope, confirmations))
 	}
 }
 
@@ -155,7 +164,7 @@ func jsonType(w http.ResponseWriter, req *http.Request) bool {
 	return true
 }
 
-func decodeNote(w http.ResponseWriter, req *http.Request, target any) bool {
+func decodeBody(w http.ResponseWriter, req *http.Request, target any) bool {
 	if !jsonType(w, req) {
 		return false
 	}
@@ -171,9 +180,9 @@ func decodeNote(w http.ResponseWriter, req *http.Request, target any) bool {
 	}
 	var large *http.MaxBytesError
 	if errors.As(err, &large) {
-		problem(w, http.StatusRequestEntityTooLarge, "note document exceeds 8 KiB")
+		problem(w, http.StatusRequestEntityTooLarge, "document exceeds 8 KiB")
 	} else {
-		problem(w, http.StatusBadRequest, "invalid follow-up document")
+		problem(w, http.StatusBadRequest, "invalid JSON document")
 	}
 	return false
 }
@@ -208,10 +217,15 @@ func (d workbench) addNote(w http.ResponseWriter, req *http.Request) {
 	viewHeaders(w)
 	if snap, ok := d.load(w, req); ok {
 		var input notebook.Add
-		if !decodeNote(w, req, &input) {
+		if !decodeBody(w, req, &input) {
 			return
 		}
-		record, err := d.notes.Add(snap, input)
+		confirmations, err := d.confirms.Load(snap.Show.ID)
+		if err != nil {
+			confirmError(w, err)
+			return
+		}
+		record, err := d.notes.Add(snap, input, confirmations.Parents())
 		if err != nil {
 			noteError(w, err)
 			return
@@ -224,7 +238,7 @@ func (d workbench) updateNote(w http.ResponseWriter, req *http.Request) {
 	viewHeaders(w)
 	if snap, ok := d.load(w, req); ok {
 		var input notebook.Edit
-		if !decodeNote(w, req, &input) {
+		if !decodeBody(w, req, &input) {
 			return
 		}
 		record, err := d.notes.Update(snap.Show.ID, req.PathValue("note"), input)
@@ -233,5 +247,51 @@ func (d workbench) updateNote(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, record)
+	}
+}
+
+func confirmError(w http.ResponseWriter, err error) {
+	var invalid confirm.Invalid
+	switch {
+	case errors.Is(err, confirm.ErrStale):
+		problem(w, http.StatusConflict, err.Error())
+	case errors.Is(err, confirm.ErrUnknownHandoff):
+		problem(w, http.StatusNotFound, err.Error())
+	case errors.As(err, &invalid):
+		problem(w, http.StatusBadRequest, err.Error())
+	default:
+		archiveError(w, err)
+	}
+}
+
+func (d workbench) listConfirmations(w http.ResponseWriter, req *http.Request) {
+	viewHeaders(w)
+	if snap, ok := d.load(w, req); ok {
+		record, err := d.confirms.Load(snap.Show.ID)
+		if err != nil {
+			confirmError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, record)
+	}
+}
+
+func (d workbench) confirmSource(w http.ResponseWriter, req *http.Request) {
+	viewHeaders(w)
+	if snap, ok := d.load(w, req); ok {
+		var input confirm.Entry
+		if !decodeBody(w, req, &input) {
+			return
+		}
+		record, replaced, err := d.confirms.Confirm(snap, input)
+		if err != nil {
+			confirmError(w, err)
+			return
+		}
+		if replaced {
+			writeJSON(w, http.StatusOK, record)
+		} else {
+			writeJSON(w, http.StatusCreated, record)
+		}
 	}
 }

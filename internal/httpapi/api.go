@@ -83,7 +83,9 @@ func (api API) review(w http.ResponseWriter, req *http.Request) {
 	}
 	scope, ok := parseScope(w, req, snap.Show)
 	if ok {
-		writeJSON(w, http.StatusOK, replay.Run(snap.Show, scope))
+		// The archive replay is the raw record; confirmations only apply
+		// on the workbench.
+		writeJSON(w, http.StatusOK, replay.Run(snap.Show, scope, nil))
 	}
 }
 

@@ -38,7 +38,15 @@
     <ul>{{range .Candidates}}<li>
       <strong>{{.ID}}</strong> · 完成时点 {{.VoicedMS}} ms
       {{if .Fault}} · {{.Fault.Code}} · 断在 {{.Fault.AtHop}}{{with .Fault.RelatedID}}（{{.}}）{{end}}
-      {{else}} · 可核实{{end}}
+      {{else if .ElapsedMS}} · 可核实{{end}}
+      {{with .Sources}}
+      <ul>{{range .}}<li>
+        听源 {{.ParentID}} ·
+        {{if .Fault}}接不上：{{.Fault.Code}}{{with .Fault.RelatedID}}（{{.}}）{{end}}
+        {{else}}接得上{{end}}
+      </li>{{end}}</ul>
+      {{end}}
+      {{with .Confirmed}} · 已确认听源 {{.}}{{end}}
     </li>{{end}}</ul>
     {{end}}
   </article>

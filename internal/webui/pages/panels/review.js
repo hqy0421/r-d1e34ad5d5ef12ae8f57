@@ -46,23 +46,55 @@ function renderHop(step, i, chooseTime) {
   return block;
 }
 
-function renderCandidate(item, selected, chooseTime) {
+function faultLine(fault) {
+  const detail = (fault.at_hop ? " · 断在 " + fault.at_hop : "") +
+    (fault.related_id ? " · 关联 " + fault.related_id : "");
+  return element("p", faultLabel(fault) + detail, "fault");
+}
+
+function renderSource(item, source, confirm) {
+  const row = element("li", null, "source");
+  row.append(element("strong", source.parent_id));
+  if (source.fault) {
+    row.append(element("p", "接不上 · " + faultLabel(source.fault) +
+      (source.fault.at_hop ? " · 断在 " + source.fault.at_hop : "") +
+      (source.fault.related_id ? " · 关联 " + source.fault.related_id : ""), "fault"));
+  } else {
+    row.append(element("p", "接得上 · 原讲至输出 " + at(source.elapsed_ms)));
+  }
+  if (item.confirmed === source.parent_id) {
+    row.append(element("span", "已确认", "status confirmed"));
+  } else {
+    const pick = button("确认此听源", () => confirm(item.id, source.parent_id, pick));
+    pick.className = "soft";
+    row.append(pick);
+  }
+  return row;
+}
+
+function renderCandidate(item, selected, chooseTime, confirm) {
   const row = element("li", null, "candidate");
   const title = element("strong", item.id);
   const choice = button(at(item.voiced_ms), () => chooseTime(item.voiced_ms));
   choice.className = "time-link";
   row.append(title, choice);
   if (item.fault) {
-    const detail = (item.fault.at_hop ? " · 断在 " + item.fault.at_hop : "") +
-      (item.fault.related_id ? " · 关联 " + item.fault.related_id : "");
-    row.append(element("p", faultLabel(item.fault) + detail, "fault"));
-  } else {
+    row.append(faultLine(item.fault));
+  } else if (item.elapsed_ms !== null && item.elapsed_ms !== undefined) {
     row.append(element("p", (selected ? "采用" : "可用") + " · 原讲至输出 " + at(item.elapsed_ms)));
+  }
+  if (item.sources?.length) {
+    if (!item.confirmed) {
+      row.append(element("p", "暂记 " + item.sources.length + " 个听源，工作人员确认其一后才计为译通。", "pending"));
+    }
+    const list = element("ul", null, "sources");
+    list.append(...item.sources.map(source => renderSource(item, source, confirm)));
+    row.append(list);
   }
   return row;
 }
 
-function renderResult(item, chooseTime, chooseNote) {
+function renderResult(item, chooseTime, chooseNote, confirm) {
   const view = element("article", null, "result");
   view.dataset.demand = item.demand.id;
   const heading = element("div", null, "result-heading");
@@ -84,7 +116,7 @@ function renderResult(item, chooseTime, chooseNote) {
   candidates.append(element("summary", "实际候选（" + item.candidates.length + "）"));
   if (item.candidates.length) {
     const list = element("ul", null, "candidates");
-    list.append(...item.candidates.map(row => renderCandidate(row, row.id === item.selected_id, chooseTime)));
+    list.append(...item.candidates.map(row => renderCandidate(row, row.id === item.selected_id, chooseTime, confirm)));
     candidates.append(list);
   } else {
     candidates.append(element("p", "截止当前时点未观察到此目标语的译出。"));
@@ -95,11 +127,11 @@ function renderResult(item, chooseTime, chooseNote) {
   return view;
 }
 
-export function paintResults(report, filter, chooseTime, chooseNote) {
+export function paintResults(report, filter, chooseTime, chooseNote, confirm) {
   const host = byID("results");
   const shown = report.results.filter(item => matchesResult(item, filter));
   byID("result-count").textContent = "显示 " + shown.length + " / " + report.results.length + " 项";
-  host.replaceChildren(...shown.slice(0, 80).map(item => renderResult(item, chooseTime, chooseNote)));
+  host.replaceChildren(...shown.slice(0, 80).map(item => renderResult(item, chooseTime, chooseNote, confirm)));
   if (!shown.length) host.append(element("p", "这个范围没有匹配的需求。", "empty"));
   if (shown.length > 80) host.append(element("p", "页面显示前 80 项。请缩小范围或查看当前列表的简报。", "empty"));
 }

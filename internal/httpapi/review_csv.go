@@ -30,7 +30,12 @@ func (d workbench) reviewCSV(w http.ResponseWriter, req *http.Request) {
 	if !ok {
 		return
 	}
-	report := analysis.Select(replay.Run(snap.Show, scope), filter)
+	confirmations, err := d.confirms.Load(snap.Show.ID)
+	if err != nil {
+		confirmError(w, err)
+		return
+	}
+	report := analysis.Select(replay.Run(snap.Show, scope, confirmations.Parents()), filter)
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", "attachment; filename="+snap.Show.ID+"-review.csv")
 	if err := evidence.WriteReviewCSV(w, report, snap.SHA256); err != nil {

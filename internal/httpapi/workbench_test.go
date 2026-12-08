@@ -13,6 +13,7 @@ import (
 
 	"languagerelay/internal/analysis"
 	"languagerelay/internal/archive"
+	"languagerelay/internal/confirm"
 	"languagerelay/internal/httpapi"
 	"languagerelay/internal/notebook"
 )
@@ -29,7 +30,11 @@ func openDesk(t *testing.T, dir string) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return httpapi.WithWorkbench(data, book)
+	confirmations, err := confirm.Open(filepath.Join(dir, "confirmations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return httpapi.WithWorkbench(data, book, confirmations)
 }
 
 func forum(t *testing.T) []byte {
@@ -63,7 +68,7 @@ func TestDeskInspectionAndBriefingUseActualReplay(t *testing.T) {
 	raw := forum(t)
 	preview := input(api, "POST", "/workbench/preview", raw)
 	checkCode(t, preview, 200)
-	if !strings.Contains(preview.Body.String(), `"handoffs":7`) {
+	if !strings.Contains(preview.Body.String(), `"handoffs":10`) {
 		t.Fatal(preview.Body.String())
 	}
 	checkCode(t, request(api, "GET", "/shows/harbor-forum", nil), 404)
@@ -75,7 +80,7 @@ func TestDeskInspectionAndBriefingUseActualReplay(t *testing.T) {
 	checkCode(t, res, 200)
 	view := decode[analysis.DeskReport](t, res)
 	if view.Replay.AsOfMS != 1799 || len(view.Replay.Results) != 3 || view.Replay.Results[0].Status != "broken" ||
-		view.Overview.LatestMS != 9500 || view.Overview.Segments[1].Observed {
+		view.Overview.LatestMS != 12900 || view.Overview.Segments[1].Observed {
 		t.Fatalf("unexpected desk: %+v", view)
 	}
 	brief := request(api, "GET", work+"/briefing?segment=intro&at_ms=1800&target=de", nil)

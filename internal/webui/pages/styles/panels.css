@@ -1,6 +1,6 @@
 #totals {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: .65rem;
   padding: 1rem;
   border-bottom: 1px solid var(--line);
@@ -18,6 +18,8 @@
 .broken { color: #6b2222; background: #f9dedb; }
 .late, .open { color: #68450b; background: #fff0c3; }
 .missing { color: #344a5a; background: #e8eef4; }
+.unconfirmed { color: #4a3468; background: #e9e2f7; }
+.confirmed { color: #15492c; background: #dbf0e1; }
 .area {
   display: grid;
   grid-template-columns: minmax(11rem, .65fr) minmax(0, 2.4fr);
@@ -105,6 +107,17 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .candidate button { margin-left: .5rem; }
 .candidate p { margin-top: .28rem; }
 .fault { color: #682d2d; }
+.pending { color: #4a3468; }
+.sources {
+  list-style: none;
+  padding: 0;
+  margin: .35rem 0 .2rem;
+  border-left: 3px solid #8b7ab8;
+}
+.source { padding: .3rem .55rem; }
+.source p { display: inline; margin: 0 .4rem; }
+.source button { margin-left: .4rem; }
+.source .status { margin-left: .4rem; }
 .result > details, .result > button { margin-top: .6rem; }
 .exports {
   display: flex;

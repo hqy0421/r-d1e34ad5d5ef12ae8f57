@@ -74,7 +74,7 @@ func clean(input string) (string, error) {
 	return input, nil
 }
 
-func NewNote(snap archive.Snapshot, input Add, now time.Time) (Note, error) {
+func NewNote(snap archive.Snapshot, input Add, confirmed replay.Confirmations, now time.Time) (Note, error) {
 	content, err := clean(input.Text)
 	if err != nil {
 		return Note{}, err
@@ -84,7 +84,7 @@ func NewNote(snap archive.Snapshot, input Add, now time.Time) (Note, error) {
 	default:
 		return Note{}, Invalid{"choose a follow-up topic"}
 	}
-	link, err := bind(snap, input)
+	link, err := bind(snap, input, confirmed)
 	if err != nil {
 		return Note{}, err
 	}
@@ -99,7 +99,7 @@ func NewNote(snap archive.Snapshot, input Add, now time.Time) (Note, error) {
 	}, nil
 }
 
-func bind(snap archive.Snapshot, input Add) (Link, error) {
+func bind(snap archive.Snapshot, input Add, confirmed replay.Confirmations) (Link, error) {
 	if input.AtMS == nil || *input.AtMS < 0 || *input.AtMS > 86400000 {
 		return Link{}, Invalid{"choose a time on the show clock"}
 	}
@@ -107,7 +107,7 @@ func bind(snap archive.Snapshot, input Add) (Link, error) {
 		if demand.ID != input.DemandID {
 			continue
 		}
-		rep := replay.Run(snap.Show, replay.Scope{SegmentID: demand.SegmentID, AtMS: input.AtMS})
+		rep := replay.Run(snap.Show, replay.Scope{SegmentID: demand.SegmentID, AtMS: input.AtMS}, confirmed)
 		for _, result := range rep.Results {
 			if result.Demand.ID == demand.ID {
 				return Link{demand.ID, demand.SegmentID, rep.AsOfMS, result.Status, snap.SHA256}, nil

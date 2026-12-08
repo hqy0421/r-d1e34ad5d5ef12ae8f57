@@ -45,7 +45,8 @@ func (v Viewport) bounds(center int64) (Interval, error) {
 }
 
 func Records(show model.Show, scope replay.Scope, viewport Viewport) (Timeline, error) {
-	report := replay.Run(show, scope)
+	// Confirmations do not change the observed clock or the recorded lanes.
+	report := replay.Run(show, scope, nil)
 	bounds, err := viewport.bounds(report.AsOfMS)
 	if err != nil {
 		return Timeline{}, err

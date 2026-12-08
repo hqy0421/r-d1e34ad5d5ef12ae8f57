@@ -24,6 +24,8 @@ func readableStatus(value string) string {
 		return "存在断点"
 	case replay.Missing:
 		return "尚未观察到"
+	case replay.Unconfirmed:
+		return "待确认听源"
 	default:
 		return value
 	}

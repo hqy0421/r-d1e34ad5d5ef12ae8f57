@@ -9,10 +9,11 @@ import (
 )
 
 type Counts struct {
-	Covered int `json:"covered"`
-	Late    int `json:"late"`
-	Broken  int `json:"broken"`
-	Missing int `json:"missing"`
+	Covered     int `json:"covered"`
+	Late        int `json:"late"`
+	Broken      int `json:"broken"`
+	Missing     int `json:"missing"`
+	Unconfirmed int `json:"unconfirmed"`
 }
 
 func (c *Counts) add(status string) {
@@ -25,6 +26,8 @@ func (c *Counts) add(status string) {
 		c.Broken++
 	case replay.Missing:
 		c.Missing++
+	case replay.Unconfirmed:
+		c.Unconfirmed++
 	}
 }
 
@@ -49,8 +52,8 @@ type Overview struct {
 	Targets  []TargetCard  `json:"targets"`
 }
 
-func Describe(show model.Show, scope replay.Scope) Overview {
-	report := replay.Run(show, scope)
+func Describe(show model.Show, scope replay.Scope, confirmed replay.Confirmations) Overview {
+	report := replay.Run(show, scope, confirmed)
 	view := Overview{
 		ShowID:   show.ID,
 		AsOfMS:   report.AsOfMS,
