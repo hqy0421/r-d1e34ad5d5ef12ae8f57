@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{.Report.ShowID}} · 口译复盘简报</title>
+  <link rel="stylesheet" href="/desk/styles/print.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>口译复盘简报</h1>
+    <p>场次 <b>{{.Report.ShowID}}</b> · 观察到 <strong>{{.Report.AsOfMS}} ms</strong></p>
+    {{with .Report.SegmentID}}<p>原讲段 {{.}}</p>{{end}}
+    <p class="sha">档案指纹 <code>{{.SHA256}}</code></p>
+  </header>
+  {{range .Report.Results}}
+  <article>
+    <div class="heading">
+      <h2>{{.Origin.ID}} · {{.Origin.Language}} → {{.Demand.Target}}</h2>
+      <span class="status {{.Status}}">{{status .Status}}</span>
+    </div>
+    <p>需求 {{.Demand.ID}} · 发言人 {{.Origin.Speaker}} · 允许 {{.Demand.BudgetMS}} ms{{if .SelectedID}} · 实际 {{.ElapsedMS}} ms{{end}}</p>
+    {{if .Chain}}
+    <table>
+      <thead><tr>
+        <th scope="col">交接</th><th scope="col">译台</th><th scope="col">方向</th>
+        <th scope="col">许可窗</th><th scope="col">可听 ms</th><th scope="col">接听 ms</th><th scope="col">译出 ms</th>
+      </tr></thead>
+      <tbody>{{range .Chain}}<tr>
+        <th scope="row">{{.ID}}</th><td>{{.Booth}}</td><td>{{.From}} → {{.To}}</td>
+        <td>{{.WindowID}}</td><td>{{.ReadyMS}}</td><td>{{.HeardMS}}</td><td>{{.VoicedMS}}</td>
+      </tr>{{end}}</tbody>
+    </table>
+    {{end}}
+    {{if .Candidates}}
+    <h3>已观察候选</h3>
+    <ul>{{range .Candidates}}<li>
+      <strong>{{.ID}}</strong> · 完成时点 {{.VoicedMS}} ms
+      {{if .Fault}} · {{.Fault.Code}} · 断在 {{.Fault.AtHop}}{{with .Fault.RelatedID}}（{{.}}）{{end}}
+      {{else}} · 可核实{{end}}
+    </li>{{end}}</ul>
+    {{end}}
+  </article>
+  {{else}}
+  <p>这个观察范围内没有符合条件的译语需求。</p>
+  {{end}}
+  {{if .Notes}}
+  <section>
+    <h2>复核事项</h2>
+    <ul>{{range .Notes}}<li>
+      <strong>{{.Evidence.DemandID}} · {{.Evidence.AtMS}} ms · {{noteState .State}}</strong>
+      <p class="note">{{.Text}}</p>
+    </li>{{end}}</ul>
+  </section>
+  {{end}}
+</main>
+</body>
+</html>
+

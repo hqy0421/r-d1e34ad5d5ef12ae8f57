@@ -1,0 +1,32 @@
+{
+  "id": "harbor-forum",
+  "segments": [
+    {"id":"intro","speaker":"facilitator","language":"es","at_ms":1000},
+    {"id":"question","speaker":"visitor","language":"fr","at_ms":5000},
+    {"id":"closing","speaker":"facilitator","language":"es","at_ms":9000}
+  ],
+  "demands": [
+    {"id":"intro-de","segment_id":"intro","target":"de","budget_ms":1000},
+    {"id":"intro-it","segment_id":"intro","target":"it","budget_ms":450},
+    {"id":"intro-fr","segment_id":"intro","target":"fr","budget_ms":1100},
+    {"id":"question-es","segment_id":"question","target":"es","budget_ms":800},
+    {"id":"closing-de","segment_id":"closing","target":"de","budget_ms":1500},
+    {"id":"closing-it","segment_id":"closing","target":"it","budget_ms":1000}
+  ],
+  "windows": [
+    {"id":"w-es-en","booth":"mesa","from":"es","to":"en","start_ms":0,"end_ms":20000},
+    {"id":"w-en-de","booth":"bruecke","from":"en","to":"de","start_ms":1000,"end_ms":20000},
+    {"id":"w-en-it","booth":"ponte","from":"en","to":"it","start_ms":1000,"end_ms":8200},
+    {"id":"w-es-fr","booth":"salon","from":"es","to":"fr","start_ms":0,"end_ms":20000},
+    {"id":"w-es-en-bis","booth":"mesa","from":"es","to":"en","start_ms":1050,"end_ms":1800}
+  ],
+  "handoffs": [
+    {"id":"intro-relay-de","segment_id":"intro","parent_id":"intro-pivot","booth":"bruecke","from":"en","to":"de","heard_ms":1500,"voiced_ms":1800},
+    {"id":"intro-early-de","segment_id":"intro","parent_id":"intro-pivot","booth":"bruecke","from":"en","to":"de","heard_ms":1250,"voiced_ms":1600},
+    {"id":"intro-pivot","segment_id":"intro","booth":"mesa","from":"es","to":"en","heard_ms":1100,"voiced_ms":1400},
+    {"id":"intro-relay-it","segment_id":"intro","parent_id":"intro-pivot","booth":"ponte","from":"en","to":"it","heard_ms":1550,"voiced_ms":1950},
+    {"id":"intro-direct-fr","segment_id":"intro","booth":"salon","from":"es","to":"fr","heard_ms":1020,"voiced_ms":1700},
+    {"id":"question-inverse","segment_id":"question","booth":"salon","from":"fr","to":"es","heard_ms":5100,"voiced_ms":5500},
+    {"id":"closing-orphan-de","segment_id":"closing","parent_id":"closing-pivot","booth":"bruecke","from":"en","to":"de","heard_ms":9200,"voiced_ms":9500}
+  ]
+}

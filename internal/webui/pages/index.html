@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>LanguageRelay · 口译交接台</title>
+  <link rel="stylesheet" href="/desk/styles/layout.css">
+  <link rel="stylesheet" href="/desk/styles/panels.css">
+  <script type="module" src="/desk/main.js"></script>
+</head>
+<body>
+  <header class="page-heading">
+    <div>
+      <p>LanguageRelay</p>
+      <h1>口译交接台</h1>
+    </div>
+    <div class="clock" id="clock" hidden>
+      <span>当前回放</span>
+      <output id="clock-readout"></output>
+    </div>
+  </header>
+  <main>
+    <section class="show-controls" aria-label="场次与回放">
+      <div>
+        <label for="shows">场次档案</label>
+        <div class="pair">
+          <select id="shows"></select>
+          <button id="refresh" type="button">刷新</button>
+        </div>
+      </div>
+      <form id="scope" hidden>
+        <div>
+          <label for="segment">原讲段</label>
+          <select id="segment" name="segment"></select>
+        </div>
+        <div>
+          <label for="moment">观察时点（毫秒）</label>
+          <input type="number" id="moment" name="moment" min="0" max="86400000" step="1" required>
+        </div>
+        <button type="submit">回放</button>
+        <button type="button" id="latest">最新</button>
+      </form>
+    </section>
+    <p id="messages" class="message" role="status" aria-live="polite"></p>
+    <details id="import" class="module">
+      <summary>导入场次档案</summary>
+      <div class="inside">
+        <p>选取场次 JSON。先检查内容，确认后才写入场次档案。</p>
+        <div class="pair">
+          <label class="file-label">场次文件 <input type="file" id="input-file" accept=".json,application/json"></label>
+          <button id="check-file" type="button">检查文件</button>
+        </div>
+        <p id="import-check" role="status"></p>
+        <button id="publish" type="button" disabled>发布场次</button>
+      </div>
+    </details>
+    <div id="workbench" hidden>
+      <nav id="views" aria-label="工作台视图">
+        <button type="button" data-panel="review-panel" aria-current="true">回放与证据</button>
+        <button type="button" data-panel="timeline-panel">译台时间轴</button>
+        <button type="button" data-panel="compare-panel">时点对照</button>
+        <button type="button" data-panel="journal-panel">现场复核</button>
+      </nav>
+      <section id="review-panel" class="module" aria-label="回放与证据">
+        <div id="totals" aria-label="全场回放计数"></div>
+        <div class="area">
+          <div>
+            <h2>原讲分段</h2>
+            <div id="origins" class="origins"></div>
+          </div>
+          <div class="result-area">
+            <h2>译语回放</h2>
+            <form id="filters" class="filters">
+              <label>状态 <select name="status">
+                <option value="">全部状态</option>
+                <option value="covered">按时</option><option value="late">超时</option>
+                <option value="broken">断开</option><option value="missing">未观察</option>
+              </select></label>
+              <label>目标语 <select name="target"></select></label>
+              <label>段号、需求或断点 <input name="search" type="search" maxlength="100"></label>
+            </form>
+            <p id="result-count" class="muted"></p>
+            <div id="results"></div>
+          </div>
+        </div>
+        <div class="exports">
+          <a id="evidence-link" download>下载原始证据 CSV</a>
+          <a id="desk-csv" download>下载当前列表 CSV</a>
+          <a id="briefing-link" target="_blank" rel="noopener">打开当前列表简报</a>
+          <details><summary>场次指纹</summary><code id="fingerprint"></code></details>
+        </div>
+      </section>
+      <section id="timeline-panel" class="module" aria-label="译台时间轴" hidden>
+        <div class="inside">
+          <h2>译台时间轴</h2>
+          <form id="viewport" class="filters">
+            <label>时点前（毫秒） <input name="before_ms" type="number" min="0" max="60000" value="2000" required></label>
+            <label>时点后（毫秒） <input name="after_ms" type="number" min="0" max="60000" value="1000" required></label>
+            <label>译台 <input name="booth" type="text" maxlength="48" placeholder="全部译台"></label>
+            <button type="submit">查看范围</button>
+          </form>
+          <div class="legend"><span>许可窗口</span><span>已完成交接</span><span>回放时点</span></div>
+          <p id="timeline-note" aria-live="polite"></p>
+          <div id="timeline" class="chart-scroll"></div>
+          <article id="track-detail" class="inspection" hidden>
+            <h3 id="track-heading"></h3>
+            <dl id="track-values"></dl>
+          </article>
+        </div>
+      </section>
+      <section id="compare-panel" class="module" aria-label="同场次时点对照" hidden>
+        <div class="inside">
+          <h2>本场两个时点的变化</h2>
+          <p>以当前原讲范围并列读取旧时点与当前时点的真实回放。</p>
+          <form id="compare-form" class="filters">
+            <label>先前时点（毫秒） <input name="previous" type="number" min="0" max="86400000" required></label>
+            <label class="checkbox"><input name="changed" type="checkbox" checked> 只看有变化的需求</label>
+            <button type="submit">对照</button>
+          </form>
+          <p id="compare-status" role="status"></p>
+          <div id="compare-table"></div>
+        </div>
+      </section>
+      <section id="journal-panel" class="module" aria-label="复核事项" hidden>
+        <div class="inside">
+          <h2>复核事项</h2>
+          <form id="note-form">
+            <label>当前时点的需求 <select name="demand" required></select></label>
+            <label>事项类型 <select name="topic" required>
+              <option value="timing">时序</option><option value="source">听源</option><option value="operator">译台记录</option>
+            </select></label>
+            <label>下一步复核 <textarea name="text" maxlength="400" rows="3" required></textarea></label>
+            <button type="submit">添加事项</button>
+          </form>
+          <hr>
+          <div id="note-toolbar" class="pair">
+            <label for="notes-filter">事项状态</label>
+            <select id="notes-filter"><option value="">全部</option><option value="open">待复核</option><option value="resolved">已复核</option></select>
+            <button id="notes-refresh" type="button">重读事项</button>
+          </div>
+          <div id="notes"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
+
